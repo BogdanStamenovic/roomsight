@@ -1,0 +1,15 @@
+schema: 1
+name: roomsight
+description: Watch a room camera, discover and name the objects in it, and keep a room-coordinate inventory of where each one is.
+homepage: https://github.com/BogdanStamenovic/roomsight
+tags: [cli, camera, yolo, inventory, python]
+install:
+  platforms: [linux]
+  setup:
+    linux: [./lifecycle.sh setup]
+  update:
+    linux: [./lifecycle.sh update]
+  remove:
+    linux: [./lifecycle.sh remove]
+command:
+  linux: .venv/bin/roomsight

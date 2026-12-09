@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "roomsight"
+version = "0.1.0"
+description = "Watch a room camera, discover and name the objects in it, and keep a room-coordinate inventory of where each one is."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Bogdan Stamenovic" }]
+keywords = ["camera", "yolo", "inventory", "cli"]
+dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "scipy>=1.11"]
+
+[project.optional-dependencies]
+# The GPU half. Kept optional so capture, inventory and calibration run without torch.
+vision = ["ultralytics>=8.3.150"]
+dev = ["pytest>=8.0,<10", "pytest-cov>=5.0,<7", "ruff>=0.6,<1", "mypy>=1.11,<3"]
+
+[project.scripts]
+roomsight = "roomsight.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/roomsight"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true
+
+[tool.ruff.lint]
+# Broad excepts are deliberate at the camera/glance/Discord/GPU boundaries: those degrade and
+# retry rather than kill a long-running service.
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]  # long lines are SQL and f-strings; ruff format is not used here
