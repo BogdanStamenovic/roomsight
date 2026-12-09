@@ -182,6 +182,13 @@ def load_room(cmd: str) -> dict:
     return json.loads(out.stdout)
 
 
+def room_walls(room: dict | None) -> list[tuple[str, np.ndarray, np.ndarray]]:
+    if not room:
+        return []
+    return [(e.get("label", e["name"]), np.array(e["p"], dtype=float), np.array(e["q"], dtype=float))
+            for e in room["solved"]["edges"]]
+
+
 def load_surfaces(room: dict | None, extra_path: Path) -> list[Surface]:
     surfaces = room_surfaces(room) if room else []
     if extra_path.exists():
@@ -199,7 +206,28 @@ class Placement:
     height_mm: float | None
 
 
-def locate(cam: Camera, surfaces: list[Surface], box: list[float]) -> Placement | None:
+def wall_hit(o: np.ndarray, d: np.ndarray, walls: list[tuple[str, np.ndarray, np.ndarray]]
+             ) -> tuple[str, np.ndarray] | None:
+    """First wall (vertical plane through a floor-polygon edge) the ray meets, within the edge."""
+    best: tuple[float, str, np.ndarray] | None = None
+    for name, p, q in walls:
+        e = q - p
+        n = np.array([e[1], -e[0], 0.0])
+        denom = float(d @ n)
+        if abs(denom) < 1e-9:
+            continue
+        t = float((np.array([p[0], p[1], 0.0]) - o) @ n) / denom
+        if t <= 0:
+            continue
+        h = o + t * d
+        s = float((h[:2] - p) @ e) / float(e @ e)
+        if -0.02 <= s <= 1.02 and (best is None or t < best[0]):
+            best = (t, name, h)
+    return (best[1], best[2]) if best else None
+
+
+def locate(cam: Camera, surfaces: list[Surface], box: list[float],
+           walls: list[tuple[str, np.ndarray, np.ndarray]] | None = None) -> Placement | None:
     u = (box[0] + box[2]) / 2
     o, d = cam.ray(u, box[3])
     best: tuple[float, Surface, np.ndarray] | None = None
@@ -213,7 +241,12 @@ def locate(cam: Camera, surfaces: list[Surface], box: list[float]) -> Placement 
         if s.contains(hit[0], hit[1]) and (best is None or t < best[0]):
             best = (t, s, hit)
     if best is None:
-        return None
+        # Nothing it could rest on: it hangs on a wall, or sits on furniture the model lacks.
+        # Report the wall the ray meets, named as such, rather than nothing.
+        w = wall_hit(o, d, walls or [])
+        if w is None:
+            return None
+        return Placement(float(w[1][0]), float(w[1][1]), float(w[1][2]), f"wall:{w[0]}", None)
     _, s, hit = best
     # Height: where the top-centre ray meets the vertical plane through the base point that
     # faces the camera.

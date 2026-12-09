@@ -78,3 +78,15 @@ def test_parse_verdict() -> None:
     assert v.name == "3d printer" and v.confidence == pytest.approx(0.92)
     with pytest.raises(NamerError):
         parse_verdict("no idea")
+
+
+def test_wall_fallback() -> None:
+    from roomsight.geometry import room_walls
+    room = dict(ROOM)
+    room["solved"] = dict(ROOM["solved"], edges=[
+        {"name": "bc", "label": "East", "p": [2667, 5019], "q": [2667, 0]}])
+    cam = _cam()
+    u, v = cam.project(np.array([[2667.0, 2500.0, 1200.0]]))[0]
+    p = locate(cam, [], [u - 5, v - 10, u + 5, v], room_walls(room))
+    assert p is not None and p.surface == "wall:East"
+    assert abs(p.x - 2667) < 1 and abs(p.y - 2500) < 5 and abs(p.z - 1200) < 5

@@ -24,7 +24,7 @@ import cv2
 from . import gpu, namer
 from .config import Config
 from .detect import STRUCTURE_LABELS, Det, Detector, iou, is_person, overlap_of
-from .geometry import Camera, Surface, load_room, load_surfaces, locate
+from .geometry import Camera, Surface, load_room, load_surfaces, locate, room_walls
 from .store import Item, Store
 
 FRAME_AREA = 1920 * 1080
@@ -48,10 +48,13 @@ def _best_match(box: list[float], items: list[Item], min_iou: float) -> Item | N
     return best
 
 
+WALLS: list = []
+
+
 def _place(cam: Camera | None, surfaces: list[Surface], box: list[float]):
     if cam is None:
         return None, None
-    p = locate(cam, surfaces, box)
+    p = locate(cam, surfaces, box, WALLS)
     if p is None:
         return None, None
     return (p.x, p.y, p.z), p.surface
@@ -210,6 +213,7 @@ def run(cfg: Config, store: Store, log: Callable[[str], None], force: bool = Fal
         log(f"analyze: room model unavailable ({exc}); floor and extra surfaces only")
         room = None
     surfaces = load_surfaces(room, cfg.surfaces_path)
+    WALLS[:] = room_walls(room)
     if frames:
         det = Detector(cfg.models_dir, cfg.model_pf, cfg.model_text)
         det.set_vocabulary(store.vocabulary())
