@@ -105,8 +105,10 @@ def calibrate(pairs: list[tuple[tuple[float, float], tuple[float, float, float]]
         r = (c.project(xyz) - uv).ravel()
         if eye_sigma_mm:
             r = np.concatenate([r, (c.position() - e) / eye_sigma_mm,
-                                # weak pull toward a typical lens so f/k1 stay sane
-                                [(p[0] - f0) / (0.5 * f0), p[1] / 0.3, p[2] / 0.3]])
+                                # Keep the lens physical: with few points the solver
+                                # otherwise bends lines into loops (k1=-1.16 seen 2026-12-09)
+                                # to absorb room-model error.
+                                [(p[0] - f0) / (0.5 * f0), p[1] / 0.08, p[2] / 0.04]])
         return r
 
     x0 = np.concatenate([[f0, 0.0, 0.0], rv0, tv0])
@@ -169,7 +171,14 @@ def room_surfaces(room: dict) -> list[Surface]:
 
 
 def load_room(cmd: str) -> dict:
-    out = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30, check=True)
+    import os
+    # systemd user units and plain bash lack ~/.local/bin, where ownbox puts room-studio.
+    home = os.path.expanduser("~")
+    env = dict(os.environ)
+    env["PATH"] = f"{home}/.local/bin:{home}/.claude/bin:" + env.get("PATH", "/usr/bin:/bin")
+    out = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30, env=env)
+    if out.returncode != 0:
+        raise OSError(f"{cmd!r} exited {out.returncode}: {out.stderr.strip()[:200]}")
     return json.loads(out.stdout)
 
 
@@ -266,7 +275,12 @@ def draw_overlay(cam: Camera, img: np.ndarray, segs: list[tuple[str, np.ndarray,
     for kind, a, b in segs:
         ts = np.linspace(0, 1, 40)
         pts = np.array([a + t * (b - a) for t in ts])
-        front = ((pts - pos) @ R.T)[:, 2] > 100  # only what is in front of the lens
+        pc = (pts - pos) @ R.T
+        # Only points inside the lens's field of view (+30%): beyond it the distortion
+        # polynomial folds far-off points back toward the centre.
+        zc = np.maximum(pc[:, 2], 1e-6)
+        front = (pc[:, 2] > 100) & (np.abs(pc[:, 0] / zc) < 1.3 * cam.width / 2 / cam.f) \
+            & (np.abs(pc[:, 1] / zc) < 1.3 * cam.height / 2 / cam.f)
         uv = cam.project(pts)
         for i in range(len(ts) - 1):
             if front[i] and front[i + 1]:

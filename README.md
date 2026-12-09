@@ -27,7 +27,7 @@ camera (Wansview Q5) --RTSP--> go2rtc (camhub) --JPEG snapshots--> roomsight cap
 |---|---|
 | `capture` | Pulls a 768x432 preview every 4 s, compares it with the last keyframe (brightness-normalised, timestamp overlay masked). When the room changed and has stopped changing, it saves a 1920x1080 keyframe. Also one every 3 h regardless. Keeps 14 days. |
 | `analyze` | Runs YOLOE twice per keyframe. **Text-prompted** with every name learned so far finds known things by name. **Prompt-free** (built-in ~4.5k-class vocabulary) proposes everything else. The camera is fixed, so a detection is matched to an item by image overlap. Each detection is placed in the room, and a jump of more than 25 cm is logged as a move. |
-| naming | Candidates seen in 2+ keyframes are cropped with a yellow box and sent to [glance](https://github.com/BogdanStamenovic/glance) (keyless `claude -p`, Sonnet). Confidence >= 0.7 names the item, and the name joins the detector's vocabulary on the next run. Below that, the crop is posted to Discord with a question. |
+| naming | Candidates seen in 2+ keyframes are cropped with a yellow box and sent to [glance](https://github.com/BogdanStamenovic/glance)'s CLI (keyless `claude -p`, Sonnet). Confidence >= 0.7 names the item, and the name joins the detector's vocabulary on the next run. Below that, the crop is posted to Discord with a question. |
 | placement | The ray through the bottom-centre of a box meets the first horizontal surface it can rest on: the floor, a top face of a fixed box in the room-studio model, or a surface listed in `surfaces.json`. |
 
 Choices that may look odd:
@@ -35,6 +35,8 @@ Choices that may look odd:
 - **Snapshots, not a video stream.** The camera's Wi-Fi measured 19-33% packet loss on 2026-12-09, and continuous RTSP decoding failed ("no keyframe"), while single JPEG snapshots still came through in 1-4 s. A frame every few seconds is enough to notice that something moved.
 - **Analysis is batched and lowest priority.** gpu-share has call leases but no background tier, so roomsight yields from the client side. It checks gpu-share before loading and between frames, and stops if a call is active or other tenants use more than 1200 MiB. Unfinished frames wait for the next run.
 - **People are masked out.** "person" is always in the prompted vocabulary. Any proposal overlapping a person is dropped, and anything the namer calls a person is ignored and its crop deleted. Frames stay on the machine. Only object crops are sent out, to Claude through glance.
+- **glance's CLI, not its server.** The server only runs the backends it was started with (Haiku). The CLI accepts `claude:model=sonnet`.
+- **The namer is not told the detector's guess.** With the hint "amplifier", Claude called the CR-6 printer an "AV equipment stack". Without it, it said "3d printer" (3 crops, 2026-12-09: a screen, not a benchmark).
 - **Prompt-free labels are hints, not names.** On the first real frame YOLOE called the 3D printer "amplifier" and the keyboard "laptop". It is used to find *where* things are. Claude or a human decides *what* they are.
 
 Measured on archserver (RTX 4060), 2026-12-09:
@@ -44,6 +46,9 @@ Measured on archserver (RTX 4060), 2026-12-09:
 | YOLOE-11m prompt-free, 1920x1080 | 30 ms/frame warm, 5 s first load, 329 MiB VRAM peak |
 | Proposals on the first frame | 29 at conf >= 0.2 |
 | Calibration fit, 8 synthetic points | < 1 px rms, camera position within 50 mm (test) |
+| First real frame, end to end | 14 candidates, 6 person boxes masked, 6 named by Claude at >= 0.7, 8 left as questions |
+| Naming, 14 crops through glance/Sonnet | 38 s total. Confidence varies about ±0.15 between runs of the same crop |
+| Calibration on the real camera | 3 door points + the mounting spot as described. 7 px rms, and the room model disagrees by ~6% in scale |
 
 ## Install
 
@@ -92,8 +97,8 @@ roomsight analyze --dry-run
 
 ## Limitations
 
-- **The calibration is not pinned down yet.** Only three room points (door corners) are visible past the furniture, and several camera poses fit them exactly. They agree on roughly x 800-930 mm, y 4250-4420 mm, z 2.0 m, but positions can be off by about 20 cm until the camera's mounting spot is measured.
-- **Surfaces are only what the model knows**: the floor, fixed boxes from room-studio, and whatever is put in `surfaces.json`. An object on furniture missing from both is placed on the floor behind it, which is wrong. Movable furniture (desk, bed, cabinet) has to be added to `surfaces.json` for now.
+- **The calibration is rough, about ±20 cm.** Only three room points (door corners) are visible past the furniture. The camera position comes from where it was said to be (west-wall niche, south corner, about x 100, y 4510, z 2.1 m). Pulled toward the door points alone, the fit wants it about 350 mm away from there, which says the room-studio numbers (many taken by voice) and the pixel picks disagree by ~6%. More visible landmarks or tape-measured room points would tighten it.
+- **Surfaces are only what the model knows**: the floor, fixed boxes from room-studio, and whatever is put in `surfaces.json`. An object on furniture missing from both is placed on whatever is behind it, which is wrong. On the first frame, the laptop on the desk landed on the wardrobe's floor board. Movable furniture (desk, bed, cabinet) has to be added to `surfaces.json` for now.
 - **Height is a rough estimate** from the top of the box, and it assumes the object faces the camera.
 - **Matching relies on the camera not moving.** If it is bumped, every item looks new until the old boxes age out. There is no detection of a bumped camera.
 - **Hidden things are invisible.** One camera sees one side of the room. Inside drawers, under the bed and behind the chair do not exist to it.

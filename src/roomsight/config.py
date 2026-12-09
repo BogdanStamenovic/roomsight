@@ -39,9 +39,8 @@ class Config:
     min_box_px: int = 24
     candidate_min_seen: int = 2
     # Naming
-    glance_url: str = "http://127.0.0.1:47620"
-    glance_token_path: str = "~/.config/glance/token"
-    glance_backend: str = "claude:model=sonnet,timeout_s=120"
+    glance_cmd: str = "glance"
+    glance_backend: str = "claude:model=sonnet,timeout_s=180"
     name_confidence: float = 0.7
     # Asking a human: Discord channel id that gets "what is this?" with the crop. Empty disables
     # it. Answers come back through `roomsight label`.

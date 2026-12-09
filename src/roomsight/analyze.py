@@ -157,8 +157,7 @@ def name_candidates(cfg: Config, store: Store, log: Callable[[str], None],
         path, box = src
         c = crop(path, box, cfg.crops_dir / f"{it.id}.jpg")
         try:
-            v = namer.ask_glance(cfg.glance_url, cfg.glance_token_path, cfg.glance_backend, c,
-                                 it.pf_label or "object")
+            v = namer.ask_glance(cfg.glance_cmd, cfg.glance_backend, c, it.pf_label or "object")
         except Exception as exc:
             stats["failed"] += 1
             log(f"name: #{it.id} glance failed: {exc}")

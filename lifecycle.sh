@@ -54,6 +54,8 @@ After=network-online.target camhub-go2rtc.service
 RequiresMountsFor=$DATA
 
 [Service]
+# ultralytics downloads helper weights (mobileclip) into the working directory.
+WorkingDirectory=$DATA/models
 ExecStart=$CHECKOUT/.venv/bin/roomsight capture
 Restart=always
 RestartSec=10
@@ -69,6 +71,7 @@ RequiresMountsFor=$DATA
 
 [Service]
 Type=oneshot
+WorkingDirectory=$DATA/models
 ExecStart=$CHECKOUT/.venv/bin/roomsight analyze
 Nice=19
 IOSchedulingClass=idle

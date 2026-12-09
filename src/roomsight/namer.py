@@ -2,24 +2,26 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
+import subprocess
 import urllib.request
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-PROMPT = """This is a crop from a fixed camera in a young man's bedroom. An object detector \
-guessed it is: "{hint}". The crop is padded, so name the object at the CENTRE.
+# No detector label in the prompt: with "An object detector guessed: amplifier" Claude named the
+# CR-6 printer "AV equipment stack"; without it, "3d printer" (2026-12-09, 3 crops).
+PROMPT = """This is a crop from a fixed camera in a young man's bedroom. The crop is padded, \
+so name the object inside the YELLOW box.
 
 Answer with JSON only, no prose:
 {{"name": "<short specific name, 1-4 words, e.g. '3D printer', 'gaming keyboard', 'red backpack'>",
   "category": "<furniture|electronics|clothing|bag|container|decor|tool|document|food|toy|other>",
-  "confidence": <0.0-1.0, how sure you are what the centre object is>,
-  "is_person": <true if the centre is a person or a body part>,
-  "is_object": <false if the centre is a wall, floor, shadow, reflection or mostly empty>}}
+  "confidence": <0.0-1.0, how sure you are what the boxed object is>,
+  "is_person": <true if the boxed thing is a person or a body part>,
+  "is_object": <false if the box holds a wall, floor, shadow, reflection or mostly nothing>}}
 """
 
 
@@ -47,22 +49,22 @@ def parse_verdict(text: str) -> Verdict:
                    bool(d.get("is_object", True)), text)
 
 
-def ask_glance(url: str, token_path: str, backend: str, crop: Path, hint: str,
-               timeout: float = 180) -> Verdict:
-    token = Path(token_path).expanduser().read_text().strip()
-    body = json.dumps({"image_b64": base64.b64encode(crop.read_bytes()).decode(),
-                       "prompt": PROMPT.format(hint=hint), "backend": backend}).encode()
-    req = urllib.request.Request(url.rstrip("/") + "/v1/ask", data=body, headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+def ask_glance(glance_cmd: str, backend: str, crop: Path, hint: str,
+               timeout: float = 240) -> Verdict:
+    """One question through glance's CLI. The CLI rather than glance's server: the server only
+    serves backends it was started with (Haiku by default), the CLI takes any backend spec."""
+    home = os.path.expanduser("~")
+    env = dict(os.environ)
+    env["PATH"] = f"{home}/.local/bin:{home}/.claude/bin:" + env.get("PATH", "/usr/bin:/bin")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            d = json.loads(r.read())
-    except urllib.error.HTTPError as exc:
-        # glance answers a backend failure with 502 + JSON; the backend may not be allowed.
-        raise NamerError(f"glance {exc.code}: {exc.read()[:300]!r}") from exc
-    if not d.get("ok"):
-        raise NamerError(f"glance failed: {d.get('error')}")
-    return parse_verdict(d["text"])
+        out = subprocess.run(
+            [glance_cmd, "ask", str(crop), "--backend", backend, "--prompt", PROMPT],
+            capture_output=True, text=True, timeout=timeout, env=env)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise NamerError(f"glance: {exc}") from exc
+    if out.returncode != 0:
+        raise NamerError(f"glance exited {out.returncode}: {out.stderr.strip()[:300]}")
+    return parse_verdict(out.stdout)
 
 
 # --- Discord: the question has to carry the picture, which hotline-say cannot do. ---

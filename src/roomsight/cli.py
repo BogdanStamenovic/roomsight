@@ -73,6 +73,8 @@ def _build_parser() -> argparse.ArgumentParser:
                      help="rough camera position in mm (seeds the solver)")
     cal.add_argument("--target", type=float, nargs=3, required=True, metavar=("X", "Y", "Z"),
                      help="rough point it looks at")
+    cal.add_argument("--hfov", type=float, default=80.0,
+                     help="horizontal field of view guess in degrees (seeds focal length)")
     cal.add_argument("--eye-sigma", type=float, metavar="MM",
                      help="pull the camera position toward --eye (use when few points are visible)")
     cal.add_argument("--dry-run", action="store_true", help="fit and report, do not save")
@@ -193,7 +195,7 @@ def _dispatch(args: argparse.Namespace, cfg: config_mod.Config, store: Store, lo
         pairs = [((p["px"][0], p["px"][1]), (p["room"][0], p["room"][1], p["room"][2]))
                  for p in pairs_raw]
         cam = calibrate(pairs, 1920, 1080, tuple(args.eye), tuple(args.target),
-                        eye_sigma_mm=args.eye_sigma)
+                        hfov_deg=args.hfov, eye_sigma_mm=args.eye_sigma)
         proj = cam.project([p[1] for p in pairs])
         for p, (u, v) in zip(pairs_raw, proj, strict=False):
             err = ((u - p["px"][0]) ** 2 + (v - p["px"][1]) ** 2) ** 0.5
