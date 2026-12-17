@@ -13,3 +13,7 @@ install:
     linux: [./lifecycle.sh remove]
 command:
   linux: .venv/bin/roomsight
+
+dependencies:
+  - python
+  - uv
