@@ -108,7 +108,7 @@ case $cmd in
     # running units, and enablement is left as it was.
     install_venv; write_config; write_units
     systemctl --user try-restart roomsight-capture.service roomsight-analyze.timer
-    say "capture: $(systemctl --user is-active roomsight-capture.service), timer: $(systemctl --user is-enabled roomsight-analyze.timer 2>/dev/null || echo disabled) (state kept)"
+    say "capture: $(systemctl --user is-active roomsight-capture.service), timer: $(systemctl --user is-enabled roomsight-analyze.timer 2>/dev/null || true) (state kept)"
     ;;
   remove)
     systemctl --user disable --now roomsight-capture.service roomsight-analyze.timer 2>/dev/null || true
