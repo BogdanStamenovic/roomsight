@@ -103,9 +103,12 @@ case $cmd in
   update)
     # Schema changes are additive (CREATE ... IF NOT EXISTS), so the DB and keyframes are kept
     # as they are and an older revision can still open them after a rollback.
+    # Keep the units in whatever state they were in: an update must not switch the room camera
+    # back on after someone turned it off (it did on 2026-12-21). try-restart touches only
+    # running units, and enablement is left as it was.
     install_venv; write_config; write_units
-    systemctl --user restart roomsight-capture.service
-    systemctl --user enable --now roomsight-analyze.timer
+    systemctl --user try-restart roomsight-capture.service roomsight-analyze.timer
+    say "capture: $(systemctl --user is-active roomsight-capture.service), timer: $(systemctl --user is-enabled roomsight-analyze.timer 2>/dev/null || echo disabled) (state kept)"
     ;;
   remove)
     systemctl --user disable --now roomsight-capture.service roomsight-analyze.timer 2>/dev/null || true
