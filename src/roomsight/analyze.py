@@ -21,7 +21,7 @@ from pathlib import Path
 
 import cv2
 
-from . import gpu, namer
+from . import _gpu_share, gpu, namer
 from .config import Config
 from .detect import STRUCTURE_LABELS, Det, Detector, iou, is_person, overlap_of
 from .geometry import Camera, Surface, load_room, load_surfaces, locate, room_walls
@@ -200,6 +200,26 @@ def run(cfg: Config, store: Store, log: Callable[[str], None], force: bool = Fal
     if not state.free and not force:
         log(f"analyze: GPU not free ({state.reason}); leaving frames for the next run")
         return 0
+    # Batch lease: gpu-share sees this job, reserves its room and can park it for
+    # anything of a higher class (a call already makes it yield via gpu.check).
+    # A batch lease could evict only idle reloadables (cvoiced, an idle LLM), and
+    # gpu.check above has just required the card to be nearly idle anyway.
+    # Held for 30 s: leave the frames for the next run.
+    try:
+        lease = _gpu_share.acquire("roomsight", mib=400, cls="batch", wait_s=30)
+    except _gpu_share.GpuDenied as exc:
+        if not force:
+            log(f"analyze: gpu-share has no room ({exc}); leaving frames for the next run")
+            return 0
+        lease = None
+    try:
+        return _run(cfg, store, log, force, name)
+    finally:
+        if lease:
+            lease.release()
+
+
+def _run(cfg: Config, store: Store, log: Callable[[str], None], force: bool, name: bool) -> int:
     skipped = store.skip_older_pending(time.time() - 2 * 86400)
     if skipped:
         log(f"analyze: skipped {skipped} keyframes older than 2 days")
